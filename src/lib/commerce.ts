@@ -4,7 +4,8 @@ import { z } from "zod";
 import { buildCheckoutLines, CheckoutError, totalLines } from "./checkout-core";
 import { assessOrderRisk } from "./fraud";
 import type { OrderStatus } from "./orders.server";
-import type { CatalogueResult } from "./catalog.server";
+import type { CataloguePage } from "./catalog.server";
+import type { CategorySummary, Product } from "./shop-data";
 
 /**
  * Checkout server functions.
@@ -27,7 +28,6 @@ const customerSchema = z.object({
 
 const checkoutItemSchema = z.object({
   productId: z.string().min(1).max(160),
-  options: z.record(z.string().max(60), z.string().max(80)).optional(),
   quantity: z.number().int().min(1).max(99),
 });
 
@@ -239,19 +239,13 @@ export const startCheckout = createServerFn({ method: "POST" })
         ...(couponId ? { couponId } : {}),
         origin: resolveAppOrigin(),
         idempotencyKey: `checkout_${order.id}`,
-        lines: lines.map((line) => {
-          const description =
-            Object.entries(line.options)
-              .map(([name, value]) => `${name}: ${value}`)
-              .join(" · ") || undefined;
-          return {
-            name: line.name,
-            ...(description ? { description } : {}),
-            unitAmount: line.unitAmount,
-            quantity: line.quantity,
-            currency: "aed",
-          };
-        }),
+        lines: lines.map((line) => ({
+          name: line.name,
+          description: line.sku,
+          unitAmount: line.unitAmount,
+          quantity: line.quantity,
+          currency: "aed",
+        })),
       });
 
       if (!session.url) throw new Error("Stripe did not return a checkout URL");
@@ -341,13 +335,67 @@ export const getCheckoutStatus = createServerFn({ method: "POST" })
   });
 
 /**
- * The product catalogue with live stock and prices from Focus6 applied.
- * Falls back to the built-in catalogue when Focus6 is not configured or
- * temporarily unreachable, so the shop always renders.
+ * Paginated, filtered catalogue for the shop listing. All filtering happens on
+ * the server so the browser never downloads the full 4,000-product catalogue.
  */
-export const getCatalogue = createServerFn({ method: "GET" }).handler(
-  async (): Promise<CatalogueResult> => {
-    const { loadCatalogue } = await import("./catalog.server");
-    return loadCatalogue();
+const catalogueQuerySchema = z.object({
+  category: z.string().max(120).optional(),
+  q: z.string().max(160).optional(),
+  page: z.number().int().min(1).max(10_000).optional(),
+  perPage: z.number().int().min(1).max(60).optional(),
+});
+
+export const getCataloguePage = createServerFn({ method: "POST" })
+  .validator((data: unknown) => catalogueQuerySchema.parse(data ?? {}))
+  .handler(async ({ data }): Promise<CataloguePage> => {
+    const { queryCatalogue } = await import("./catalog.server");
+    return queryCatalogue(data);
+  });
+
+export type CatalogueSummary = {
+  categories: CategorySummary[];
+  featured: Product[];
+  total: number;
+};
+
+/** Categories, a few featured products and the catalogue size for the homepage. */
+export const getCatalogueSummary = createServerFn({ method: "GET" }).handler(
+  async (): Promise<CatalogueSummary> => {
+    const [{ catalogueCategories, catalogueProducts }, { featuredCatalogue }] = await Promise.all([
+      import("./catalogue.server"),
+      import("./catalog.server"),
+    ]);
+    return {
+      categories: catalogueCategories(),
+      featured: await featuredCatalogue(8),
+      total: catalogueProducts().length,
+    };
   },
 );
+
+export const getCatalogueProduct = createServerFn({ method: "POST" })
+  .validator((data: unknown) => z.object({ sku: z.string().min(1).max(160) }).parse(data))
+  .handler(async ({ data }): Promise<Product | null> => {
+    const { findCatalogueProduct } = await import("./catalog.server");
+    return (await findCatalogueProduct(data.sku)) ?? null;
+  });
+
+export const searchCatalogueProducts = createServerFn({ method: "POST" })
+  .validator((data: unknown) =>
+    z
+      .object({ q: z.string().max(160), limit: z.number().int().min(1).max(20).optional() })
+      .parse(data),
+  )
+  .handler(async ({ data }): Promise<Product[]> => {
+    const { searchCatalogue } = await import("./catalog.server");
+    return searchCatalogue(data.q, data.limit ?? 8);
+  });
+
+export const getProductsBySkus = createServerFn({ method: "POST" })
+  .validator((data: unknown) =>
+    z.object({ skus: z.array(z.string().min(1).max(160)).max(200) }).parse(data),
+  )
+  .handler(async ({ data }): Promise<Product[]> => {
+    const { findCatalogueProducts } = await import("./catalog.server");
+    return findCatalogueProducts(data.skus);
+  });

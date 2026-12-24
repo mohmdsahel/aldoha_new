@@ -7,7 +7,7 @@ import hero from "@/assets/hero.jpg";
 import trade from "@/assets/trade.jpg";
 import { Aurora } from "@/components/react-bits/Aurora";
 import { SplitText } from "@/components/react-bits/SplitText";
-import { featuredProducts, formatPrice } from "@/lib/shop-data";
+import { formatPrice, type Product } from "@/lib/shop-data";
 
 const AUTOPLAY_MS = 6500;
 
@@ -22,9 +22,7 @@ type Slide = {
   meta?: Array<{ icon: typeof Truck; text: string }>;
 };
 
-const featured = featuredProducts.slice(0, 3);
-
-const slides: Slide[] = [
+const buildSlides = (featured: Product[]): Slide[] => [
   {
     id: "brand",
     eyebrow: "4x4 accessories · automotive styling · Dubai, UAE since 1994",
@@ -82,13 +80,14 @@ const slides: Slide[] = [
   },
 ];
 
-function FeaturedPanel() {
+function FeaturedPanel({ items }: { items: Product[] }) {
   return (
     <div className="mt-8 grid gap-px border border-navy-foreground/20 bg-navy-foreground/20 sm:grid-cols-3">
-      {featured.map((product) => (
+      {items.map((product) => (
         <Link
           key={product.id}
-          to="/products"
+          to="/products/$sku"
+          params={{ sku: product.sku }}
           className="group flex items-center gap-3 bg-navy/70 p-3 backdrop-blur transition-colors hover:bg-navy/90"
         >
           <span className="h-16 w-16 flex-none overflow-hidden bg-secondary">
@@ -116,8 +115,10 @@ function FeaturedPanel() {
   );
 }
 
-export function HeroCarousel() {
+export function HeroCarousel({ featured = [] }: { featured?: Product[] }) {
   const reduced = useReducedMotion();
+  const slides = buildSlides(featured);
+  const featuredItems = featured.slice(0, 3);
   const [emblaRef, emblaApi] = useEmblaCarousel({ loop: true, duration: 35 });
   const [selected, setSelected] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -222,7 +223,9 @@ export function HeroCarousel() {
                   </ul>
                 )}
 
-                {slide.id === "featured" && <FeaturedPanel />}
+                {slide.id === "featured" && featuredItems.length > 0 && (
+                  <FeaturedPanel items={featuredItems} />
+                )}
               </div>
             </div>
           ))}

@@ -233,8 +233,8 @@ export const adjustInventory = async (input: {
   reason: string;
 }): Promise<{ ok: true }> => {
   const actor = requirePermission("inventory.write");
-  const { shopProducts } = await import("./shop-data");
-  const product = shopProducts.find((item) => item.id === input.productId);
+  const { findCatalogueProduct } = await import("./catalog.server");
+  const product = await findCatalogueProduct(input.productId);
   if (!product) throw new Error("Product not found.");
   if (!Number.isInteger(input.delta) || input.delta === 0) {
     throw new Error("Adjustment must be a non-zero whole number.");
@@ -252,6 +252,44 @@ export const adjustInventory = async (input: {
     entity: "product",
     entityId: product.id,
     details: { sku: product.sku, delta: input.delta, reason: input.reason },
+  });
+  return { ok: true };
+};
+
+export const setProductImage = async (input: {
+  sku: string;
+  mime: string;
+  base64: string;
+}): Promise<{ ok: true }> => {
+  const actor = requirePermission("inventory.write");
+  const { findCatalogueProduct } = await import("./catalog.server");
+  const product = await findCatalogueProduct(input.sku);
+  if (!product) throw new Error("Product not found.");
+  const { saveProductImage } = await import("./product-images.server");
+  saveProductImage(product.id, input.mime, input.base64);
+  recordAudit({
+    actor: `user:${actor.id}`,
+    action: "product.image_uploaded",
+    entity: "product",
+    entityId: product.id,
+    details: { mime: input.mime },
+  });
+  return { ok: true };
+};
+
+export const clearProductImage = async (input: { sku: string }): Promise<{ ok: true }> => {
+  const actor = requirePermission("inventory.write");
+  const { findCatalogueProduct } = await import("./catalog.server");
+  const product = await findCatalogueProduct(input.sku);
+  if (!product) throw new Error("Product not found.");
+  const { deleteProductImage } = await import("./product-images.server");
+  deleteProductImage(product.id);
+  recordAudit({
+    actor: `user:${actor.id}`,
+    action: "product.image_removed",
+    entity: "product",
+    entityId: product.id,
+    details: {},
   });
   return { ok: true };
 };
@@ -382,8 +420,9 @@ export const setUserStatus = async (input: {
 export const getReports = async (): Promise<ReportSummary> => {
   requirePermission("reports.read");
   const orders = await import("./orders.server");
-  const { shopProducts } = await import("./shop-data");
-  const categoryById = new Map(shopProducts.map((product) => [product.id, product.category]));
+  const { loadCatalogue } = await import("./catalog.server");
+  const { products: catalogueProducts } = await loadCatalogue();
+  const categoryById = new Map(catalogueProducts.map((product) => [product.id, product.category]));
   const all = orders.listOrders({ limit: 1000 });
   const settled = all.filter((order) => SETTLED.includes(order.status));
 

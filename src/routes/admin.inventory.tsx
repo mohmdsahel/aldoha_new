@@ -1,7 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { getAdminInventory, setInventoryAdjustment } from "@/lib/admin";
+import {
+  getAdminInventory,
+  removeProductImage,
+  setInventoryAdjustment,
+  uploadProductImage,
+} from "@/lib/admin";
 import type { InventoryLogRow, InventoryRow } from "@/lib/admin.server";
 import {
   AdminError,
@@ -25,6 +31,10 @@ function AdminInventory() {
   const [error, setError] = useState("");
   const [form, setForm] = useState({ productId: "", delta: 1, reason: "Stock received" });
   const [busy, setBusy] = useState(false);
+  const [imageSku, setImageSku] = useState("");
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageVersion, setImageVersion] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -65,6 +75,56 @@ function AdminInventory() {
     }
   };
 
+  const readBase64 = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result ?? "");
+        const comma = result.indexOf(",");
+        resolve(comma >= 0 ? result.slice(comma + 1) : result);
+      };
+      reader.onerror = () => reject(new Error("Could not read the file."));
+      reader.readAsDataURL(file);
+    });
+
+  const selected = products.find((product) => product.productId === imageSku);
+
+  const handleImageUpload = async () => {
+    if (!imageSku || !imageFile) return;
+    setImageBusy(true);
+    try {
+      const base64 = await readBase64(imageFile);
+      await uploadProductImage({ data: { sku: imageSku, mime: imageFile.type, base64 } });
+      toast.success("Product photo uploaded");
+      setImageFile(null);
+      setImageVersion((value) => value + 1);
+      await load();
+    } catch (err) {
+      toast.error("Upload failed", {
+        description: err instanceof Error ? err.message : "Please try again.",
+      });
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
+  const handleImageRemove = async () => {
+    if (!imageSku) return;
+    setImageBusy(true);
+    try {
+      await removeProductImage({ data: { sku: imageSku } });
+      toast.success("Product photo removed");
+      setImageVersion((value) => value + 1);
+      await load();
+    } catch (err) {
+      toast.error("Could not remove the photo", {
+        description: err instanceof Error ? err.message : "Please try again.",
+      });
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -73,7 +133,7 @@ function AdminInventory() {
         <p className="mt-1 text-sm text-muted-foreground">
           {live
             ? "Live stock and prices are coming from Focus6."
-            : "Focus6 is not connected — showing the built-in catalogue."}
+            : "Focus6 is not connected — showing the supplier catalogue."}
         </p>
       </div>
 
@@ -114,6 +174,74 @@ function AdminInventory() {
             Record
           </button>
         </form>
+      </Panel>
+
+      <Panel
+        title="Product photo"
+        subtitle="Upload a photo for a product; it replaces the placeholder across the shop."
+      >
+        <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+          <div className="space-y-3">
+            <select
+              aria-label="Product"
+              className={inputClass}
+              value={imageSku}
+              onChange={(e) => {
+                setImageSku(e.target.value);
+                setImageFile(null);
+              }}
+            >
+              <option value="">Select a product…</option>
+              {products.map((product) => (
+                <option key={product.productId} value={product.productId}>
+                  {product.sku} — {product.name}
+                </option>
+              ))}
+            </select>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                aria-label="Product photo file"
+                onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
+                className="text-sm"
+              />
+              <button
+                type="button"
+                disabled={imageBusy || !imageSku || !imageFile}
+                onClick={handleImageUpload}
+                className="btn-brand"
+              >
+                <Upload size={14} /> Upload
+              </button>
+              <button
+                type="button"
+                disabled={imageBusy || !imageSku}
+                onClick={handleImageRemove}
+                className="btn-ghost"
+              >
+                <Trash2 size={14} /> Remove
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              JPEG, PNG, WebP, GIF or AVIF, up to 6 MB. Products without a photo keep the neutral
+              placeholder.
+            </p>
+          </div>
+          <div className="border border-border bg-secondary">
+            {selected ? (
+              <img
+                src={`${selected.image}?v=${imageVersion}`}
+                alt={selected.name}
+                className="aspect-[4/3] w-full object-cover"
+              />
+            ) : (
+              <p className="flex aspect-[4/3] items-center justify-center px-4 text-center text-xs uppercase tracking-[0.12em] text-muted-foreground">
+                Select a product to preview
+              </p>
+            )}
+          </div>
+        </div>
       </Panel>
 
       <Panel title="Catalogue stock" subtitle={`${products.length} products`}>

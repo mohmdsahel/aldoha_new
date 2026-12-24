@@ -31,6 +31,9 @@ import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminReturnsRouteImport } from './routes/admin.returns'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
+import { Route as ProductsIndexRouteImport } from './routes/products.index'
+import { Route as ProductsSkuRouteImport } from './routes/products.$sku'
+import { Route as ApiProductImageSkuRouteImport } from './routes/api/product-image.$sku'
 import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
 
 const IndexRoute = IndexRouteImport.update({
@@ -143,6 +146,21 @@ const AdminUsersRoute = AdminUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AdminRoute,
 } as any)
+const ProductsIndexRoute = ProductsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ProductsRoute,
+} as any)
+const ProductsSkuRoute = ProductsSkuRouteImport.update({
+  id: '/$sku',
+  path: '/$sku',
+  getParentRoute: () => ProductsRoute,
+} as any)
+const ApiProductImageSkuRoute = ApiProductImageSkuRouteImport.update({
+  id: '/api/product-image/$sku',
+  path: '/api/product-image/$sku',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksStripeRoute = ApiWebhooksStripeRouteImport.update({
   id: '/api/webhooks/stripe',
   path: '/api/webhooks/stripe',
@@ -160,7 +178,7 @@ export interface FileRoutesByFullPath {
   '/contact': typeof ContactRoute
   '/favourites': typeof FavouritesRoute
   '/login': typeof LoginRoute
-  '/products': typeof ProductsRoute
+  '/products': typeof ProductsRouteWithChildren
   '/register': typeof RegisterRoute
   '/trade': typeof TradeRoute
   '/admin/inventory': typeof AdminInventoryRoute
@@ -171,7 +189,10 @@ export interface FileRoutesByFullPath {
   '/admin/returns': typeof AdminReturnsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/products/$sku': typeof ProductsSkuRoute
   '/admin/': typeof AdminIndexRoute
+  '/products/': typeof ProductsIndexRoute
+  '/api/product-image/$sku': typeof ApiProductImageSkuRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
 }
 export interface FileRoutesByTo {
@@ -184,7 +205,6 @@ export interface FileRoutesByTo {
   '/contact': typeof ContactRoute
   '/favourites': typeof FavouritesRoute
   '/login': typeof LoginRoute
-  '/products': typeof ProductsRoute
   '/register': typeof RegisterRoute
   '/trade': typeof TradeRoute
   '/admin/inventory': typeof AdminInventoryRoute
@@ -195,7 +215,10 @@ export interface FileRoutesByTo {
   '/admin/returns': typeof AdminReturnsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/products/$sku': typeof ProductsSkuRoute
   '/admin': typeof AdminIndexRoute
+  '/products': typeof ProductsIndexRoute
+  '/api/product-image/$sku': typeof ApiProductImageSkuRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
 }
 export interface FileRoutesById {
@@ -210,7 +233,7 @@ export interface FileRoutesById {
   '/contact': typeof ContactRoute
   '/favourites': typeof FavouritesRoute
   '/login': typeof LoginRoute
-  '/products': typeof ProductsRoute
+  '/products': typeof ProductsRouteWithChildren
   '/register': typeof RegisterRoute
   '/trade': typeof TradeRoute
   '/admin/inventory': typeof AdminInventoryRoute
@@ -221,7 +244,10 @@ export interface FileRoutesById {
   '/admin/returns': typeof AdminReturnsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/products/$sku': typeof ProductsSkuRoute
   '/admin/': typeof AdminIndexRoute
+  '/products/': typeof ProductsIndexRoute
+  '/api/product-image/$sku': typeof ApiProductImageSkuRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
 }
 export interface FileRouteTypes {
@@ -248,7 +274,10 @@ export interface FileRouteTypes {
     | '/admin/returns'
     | '/admin/settings'
     | '/admin/users'
+    | '/products/$sku'
     | '/admin/'
+    | '/products/'
+    | '/api/product-image/$sku'
     | '/api/webhooks/stripe'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -261,7 +290,6 @@ export interface FileRouteTypes {
     | '/contact'
     | '/favourites'
     | '/login'
-    | '/products'
     | '/register'
     | '/trade'
     | '/admin/inventory'
@@ -272,7 +300,10 @@ export interface FileRouteTypes {
     | '/admin/returns'
     | '/admin/settings'
     | '/admin/users'
+    | '/products/$sku'
     | '/admin'
+    | '/products'
+    | '/api/product-image/$sku'
     | '/api/webhooks/stripe'
   id:
     | '__root__'
@@ -297,7 +328,10 @@ export interface FileRouteTypes {
     | '/admin/returns'
     | '/admin/settings'
     | '/admin/users'
+    | '/products/$sku'
     | '/admin/'
+    | '/products/'
+    | '/api/product-image/$sku'
     | '/api/webhooks/stripe'
   fileRoutesById: FileRoutesById
 }
@@ -312,9 +346,10 @@ export interface RootRouteChildren {
   ContactRoute: typeof ContactRoute
   FavouritesRoute: typeof FavouritesRoute
   LoginRoute: typeof LoginRoute
-  ProductsRoute: typeof ProductsRoute
+  ProductsRoute: typeof ProductsRouteWithChildren
   RegisterRoute: typeof RegisterRoute
   TradeRoute: typeof TradeRoute
+  ApiProductImageSkuRoute: typeof ApiProductImageSkuRoute
   ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
 }
 
@@ -474,6 +509,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUsersRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/products/': {
+      id: '/products/'
+      path: '/'
+      fullPath: '/products/'
+      preLoaderRoute: typeof ProductsIndexRouteImport
+      parentRoute: typeof ProductsRoute
+    }
+    '/products/$sku': {
+      id: '/products/$sku'
+      path: '/$sku'
+      fullPath: '/products/$sku'
+      preLoaderRoute: typeof ProductsSkuRouteImport
+      parentRoute: typeof ProductsRoute
+    }
+    '/api/product-image/$sku': {
+      id: '/api/product-image/$sku'
+      path: '/api/product-image/$sku'
+      fullPath: '/api/product-image/$sku'
+      preLoaderRoute: typeof ApiProductImageSkuRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/stripe': {
       id: '/api/webhooks/stripe'
       path: '/api/webhooks/stripe'
@@ -510,6 +566,20 @@ const AdminRouteChildren: AdminRouteChildren = {
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
+interface ProductsRouteChildren {
+  ProductsSkuRoute: typeof ProductsSkuRoute
+  ProductsIndexRoute: typeof ProductsIndexRoute
+}
+
+const ProductsRouteChildren: ProductsRouteChildren = {
+  ProductsSkuRoute: ProductsSkuRoute,
+  ProductsIndexRoute: ProductsIndexRoute,
+}
+
+const ProductsRouteWithChildren = ProductsRoute._addFileChildren(
+  ProductsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
@@ -521,9 +591,10 @@ const rootRouteChildren: RootRouteChildren = {
   ContactRoute: ContactRoute,
   FavouritesRoute: FavouritesRoute,
   LoginRoute: LoginRoute,
-  ProductsRoute: ProductsRoute,
+  ProductsRoute: ProductsRouteWithChildren,
   RegisterRoute: RegisterRoute,
   TradeRoute: TradeRoute,
+  ApiProductImageSkuRoute: ApiProductImageSkuRoute,
   ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,
 }
 export const routeTree = rootRouteImport

@@ -33,10 +33,12 @@ import {
   shopFaqs,
   vehicleMakes,
 } from "@/lib/site-data";
-import { featuredProducts, formatPrice, shopCategories } from "@/lib/shop-data";
+import { getCatalogueSummary } from "@/lib/commerce";
+import { formatPrice } from "@/lib/shop-data";
 import { motion, useReducedMotion } from "framer-motion";
 
 export const Route = createFileRoute("/")({
+  loader: async () => await getCatalogueSummary(),
   head: () => ({
     meta: [
       { property: "og:type", content: "website" },
@@ -85,9 +87,10 @@ const advantage = [
 
 function Index() {
   const reduced = useReducedMotion();
+  const { categories, featured, total } = Route.useLoaderData();
   return (
     <SiteLayout>
-      <HeroCarousel />
+      <HeroCarousel featured={featured} />
 
       <section className="bg-primary text-primary-foreground">
         <div className="container-site grid grid-cols-2 md:grid-cols-4">
@@ -169,38 +172,26 @@ function Index() {
             </p>
           </div>
           <div className="mt-12 grid gap-px border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
-            {shopCategories.map((category, i) => (
+            {categories.map((category, i) => (
               <SpotlightCard key={category.slug} className="group bg-background">
                 <Link
                   to="/products"
                   search={{ cat: category.slug }}
-                  className="flex h-full flex-col"
+                  className="flex h-full flex-col p-6"
                 >
-                  <span className="relative block aspect-[4/3] overflow-hidden bg-navy">
-                    <img
-                      src={category.image}
-                      alt={category.title}
-                      loading="lazy"
-                      className="h-full w-full object-cover opacity-90 transition-transform duration-700 group-hover:scale-105"
-                    />
-                    <span className="absolute left-4 top-4 bg-navy/90 px-2 py-1 font-display text-xs font-semibold tracking-[0.14em] text-navy-foreground">
-                      {pad(i + 1)}
-                    </span>
+                  <span className="index-num text-lg">{pad(i + 1)}</span>
+                  <span className="mt-3 font-display text-xl font-semibold uppercase text-navy">
+                    {category.title}
                   </span>
-                  <span className="flex flex-1 flex-col p-6">
-                    <span className="font-display text-xl font-semibold uppercase text-navy">
-                      {category.title}
-                    </span>
-                    <span className="mt-2 flex-1 text-sm text-muted-foreground">
-                      {category.blurb}
-                    </span>
-                    <span className="mt-5 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                      {category.count} products
-                      <ArrowUpRight
-                        size={14}
-                        className="text-primary transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-                      />
-                    </span>
+                  <span className="mt-2 flex-1 text-sm text-muted-foreground">
+                    {category.count} product{category.count === 1 ? "" : "s"} in this aisle
+                  </span>
+                  <span className="mt-5 flex items-center justify-end text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    Browse
+                    <ArrowUpRight
+                      size={14}
+                      className="ml-2 text-primary transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                    />
                   </span>
                 </Link>
               </SpotlightCard>
@@ -223,18 +214,22 @@ function Index() {
           >
             <Button asChild className="h-auto rounded-none p-0">
               <Link to="/products" className="btn-ghost">
-                All {featuredProducts.length > 0 && "products"} <ArrowUpRight size={14} />
+                All {total > 0 ? `${total} ` : ""}products <ArrowUpRight size={14} />
               </Link>
             </Button>
           </motion.div>
         </div>
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {featuredProducts.map((product) => (
+          {featured.map((product) => (
             <SpotlightCard
               key={product.id}
               className="card-lift group flex flex-col border border-border bg-background"
             >
-              <Link to="/products" className="flex h-full flex-col">
+              <Link
+                to="/products/$sku"
+                params={{ sku: product.sku }}
+                className="flex h-full flex-col"
+              >
                 <span className="relative block aspect-[4/3] overflow-hidden bg-secondary">
                   <img
                     src={product.image}

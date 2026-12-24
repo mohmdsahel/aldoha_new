@@ -1,12 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Heart, ShoppingCart, Star, Trash2 } from "lucide-react";
+import { ArrowRight, Heart, ShoppingCart, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { FavouriteButton } from "@/components/site/FavouriteButton";
 import { PageHeader, SiteLayout } from "@/components/site/SiteLayout";
 import { SpotlightCard } from "@/components/react-bits/SpotlightCard";
 import { useCart } from "@/lib/cart";
+import { getProductsBySkus } from "@/lib/commerce";
 import { useFavourites } from "@/lib/favourites";
-import { formatPrice, shopProducts } from "@/lib/shop-data";
+import { formatPrice, type Product } from "@/lib/shop-data";
 import { pageBanners } from "@/lib/site-data";
 
 export const Route = createFileRoute("/favourites")({
@@ -30,17 +32,44 @@ export const Route = createFileRoute("/favourites")({
 function Favourites() {
   const { ids, clear, ready } = useFavourites();
   const { addItem } = useCart();
+  const [saved, setSaved] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  // Keep the order the customer saved in, and ignore ids no longer in the range.
-  const saved = ids
-    .map((id) => shopProducts.find((product) => product.id === id))
-    .filter((product) => product !== undefined);
+  // Favourites live on the device; the product details are resolved on the
+  // server so the browser never needs the full catalogue.
+  const key = ids.join(",");
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    if (ids.length === 0) {
+      setSaved([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    getProductsBySkus({ data: { skus: ids } })
+      .then((products) => {
+        if (!cancelled) setSaved(products);
+      })
+      .catch(() => {
+        if (!cancelled) setSaved([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, key]);
+
+  const busy = !ready || loading;
 
   return (
     <SiteLayout>
       <PageHeader
         eyebrow="Favourites / 07"
-        title={ready && saved.length === 0 ? "Nothing saved yet." : "Your shortlist."}
+        title={!busy && saved.length === 0 ? "Nothing saved yet." : "Your shortlist."}
         image={pageBanners.products}
         imageAlt="Automotive lighting and 4x4 accessories on a workshop bench"
       >
@@ -48,7 +77,7 @@ function Favourites() {
         add to a cart whenever you are.
       </PageHeader>
 
-      {!ready ? (
+      {busy ? (
         <section className="container-site py-20">
           <p className="text-sm uppercase tracking-[0.12em] text-muted-foreground">
             Loading your favourites…
@@ -90,12 +119,14 @@ function Favourites() {
                 className="card-lift group flex flex-col border border-border bg-background"
               >
                 <div className="relative aspect-[4/3] overflow-hidden bg-secondary">
-                  <img
-                    src={product.image}
-                    alt={product.name}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
+                  <Link to="/products/$sku" params={{ sku: product.sku }} className="block h-full">
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  </Link>
                   <span className="absolute left-3 top-3 bg-navy/90 px-2 py-1 text-[0.6rem] font-semibold uppercase tracking-[0.12em] text-navy-foreground">
                     {product.category}
                   </span>
@@ -107,16 +138,14 @@ function Favourites() {
                 </div>
 
                 <div className="flex flex-1 flex-col p-5">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Star size={13} className="fill-primary text-primary" />
-                    <span className="font-semibold text-foreground">{product.rating}</span>
-                    <span>· {product.reviews} reviews</span>
-                    <span className="ml-auto text-[0.65rem] uppercase tracking-[0.12em]">
-                      {product.sku}
-                    </span>
+                  <div className="flex items-center gap-2 text-[0.65rem] uppercase tracking-[0.12em] text-muted-foreground">
+                    <span className="font-semibold text-foreground">{product.sku}</span>
+                    {!product.inStock && <span className="ml-auto text-primary">Pre-order</span>}
                   </div>
                   <h2 className="mt-2 font-display text-xl font-semibold uppercase text-navy">
-                    {product.name}
+                    <Link to="/products/$sku" params={{ sku: product.sku }} className="hover:text-primary">
+                      {product.name}
+                    </Link>
                   </h2>
                   <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">
                     {product.description}
@@ -127,10 +156,7 @@ function Favourites() {
                   <button
                     type="button"
                     onClick={() => {
-                      const options = Object.fromEntries(
-                        product.options.map((option) => [option.name, option.values[0] ?? ""]),
-                      );
-                      addItem({ product, qty: 1, options });
+                      addItem({ product, qty: 1 });
                       toast.success(`${product.name} added to cart`, {
                         description: formatPrice(product.price),
                       });
@@ -140,11 +166,11 @@ function Favourites() {
                     <ShoppingCart size={14} /> Add to cart
                   </button>
                   <Link
-                    to="/products"
-                    search={{ q: product.name }}
+                    to="/products/$sku"
+                    params={{ sku: product.sku }}
                     className="mt-3 text-center text-[0.65rem] uppercase tracking-[0.12em] text-muted-foreground transition-colors hover:text-primary"
                   >
-                    Choose options
+                    View details
                   </Link>
                 </div>
               </SpotlightCard>

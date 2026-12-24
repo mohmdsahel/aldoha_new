@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { CornerDownLeft, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
-  CommandDialog,
+  Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -10,8 +10,9 @@ import {
   CommandList,
   CommandSeparator,
 } from "@/components/ui/command";
-import { shopCategories, shopProducts } from "@/lib/shop-data";
-import { DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { getCatalogueSummary, searchCatalogueProducts } from "@/lib/commerce";
+import type { CategorySummary, Product } from "@/lib/shop-data";
 
 /** Static top-level destinations offered by the palette. */
 type PageLink = {
@@ -36,11 +37,14 @@ const pages: PageLink[] = [
  * small screens) opens a command palette that searches the catalogue by name,
  * SKU and category, plus quick links to the main pages.
  *
- * The catalogue below comes from the built-in product list so search is instant
- * and offline-safe; live Focus6 stock is what the products page itself renders.
+ * Matching happens on the server so the browser never downloads the full
+ * 4,000-product catalogue.
  */
 export function SearchBar({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [categories, setCategories] = useState<CategorySummary[]>([]);
+  const [results, setResults] = useState<Product[]>([]);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -54,9 +58,46 @@ export function SearchBar({ className }: { className?: string }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  // Load the category list once, the first time the palette opens.
+  useEffect(() => {
+    if (!open || categories.length > 0) return;
+    getCatalogueSummary()
+      .then((summary) => setCategories(summary.categories))
+      .catch(() => setCategories([]));
+  }, [open, categories.length]);
+
+  // Debounced server-side product search.
+  const needle = query.trim();
+  useEffect(() => {
+    if (!open) return;
+    if (needle === "") {
+      setResults([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      searchCatalogueProducts({ data: { q: needle, limit: 8 } })
+        .then((products) => {
+          if (!cancelled) setResults(products);
+        })
+        .catch(() => {
+          if (!cancelled) setResults([]);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, needle]);
+
   const run = (action: () => void) => () => {
     setOpen(false);
     action();
+  };
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) setQuery("");
   };
 
   return (
@@ -81,66 +122,88 @@ export function SearchBar({ className }: { className?: string }) {
         <Search size={20} />
       </button>
 
-      <CommandDialog open={open} onOpenChange={setOpen}>
-        <DialogTitle className="sr-only">Search the catalogue</DialogTitle>
-        <CommandInput placeholder="Search products, categories or pages…" />
-        <CommandList>
-          <CommandEmpty>No matches. Try a part name, SKU or category.</CommandEmpty>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent className="overflow-hidden p-0">
+          <DialogTitle className="sr-only">Search the catalogue</DialogTitle>
+          <Command
+            shouldFilter={false}
+            className="flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-group]]:px-2 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3 [&_[cmdk-item]_svg]:h-5 [&_[cmdk-item]_svg]:w-5"
+          >
+            <CommandInput
+              value={query}
+              onValueChange={setQuery}
+              placeholder="Search products, categories or pages…"
+            />
+            <CommandList>
+              <CommandEmpty>No matches. Try a part name, SKU or category.</CommandEmpty>
 
-          <CommandGroup heading="Categories">
-            {shopCategories.map((category) => (
-              <CommandItem
-                key={category.slug}
-                value={`${category.title} ${category.blurb}`}
-                onSelect={run(() => navigate({ to: "/products", search: { cat: category.slug } }))}
-              >
-                <span className="flex-1 truncate">{category.title}</span>
-                <span className="text-xs text-muted-foreground">{category.count} products</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
+              {needle !== "" && results.length > 0 && (
+                <CommandGroup heading="Products">
+                  {results.map((product) => (
+                    <CommandItem
+                      key={product.id}
+                      value={product.id}
+                      onSelect={run(() =>
+                        navigate({ to: "/products/$sku", params: { sku: product.sku } }),
+                      )}
+                    >
+                      <img
+                        src={product.image}
+                        alt=""
+                        loading="lazy"
+                        className="h-7 w-7 flex-none object-cover"
+                      />
+                      <span className="flex-1 truncate">{product.name}</span>
+                      <span className="text-xs text-muted-foreground">{product.sku}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
 
-          <CommandSeparator />
+              {categories.length > 0 && (
+                <>
+                  <CommandSeparator />
+                  <CommandGroup heading="Categories">
+                    {categories.map((category) => (
+                      <CommandItem
+                        key={category.slug}
+                        value={category.slug}
+                        onSelect={run(() =>
+                          navigate({ to: "/products", search: { cat: category.slug } }),
+                        )}
+                      >
+                        <span className="flex-1 truncate">{category.title}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {category.count} products
+                        </span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </>
+              )}
 
-          <CommandGroup heading="Products">
-            {shopProducts.map((product) => (
-              <CommandItem
-                key={product.id}
-                value={`${product.name} ${product.sku} ${product.category}`}
-                onSelect={run(() => navigate({ to: "/products", search: { q: product.name } }))}
-              >
-                <img
-                  src={product.image}
-                  alt=""
-                  loading="lazy"
-                  className="h-7 w-7 flex-none object-cover"
-                />
-                <span className="flex-1 truncate">{product.name}</span>
-                <span className="text-xs text-muted-foreground">{product.sku}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
+              <CommandSeparator />
 
-          <CommandSeparator />
-
-          <CommandGroup heading="Pages">
-            {pages.map((page) => (
-              <CommandItem
-                key={page.to}
-                value={`${page.label} ${page.description}`}
-                onSelect={run(() => navigate({ to: page.to }))}
-              >
-                <span className="flex-1 truncate">{page.label}</span>
-                <span className="text-xs text-muted-foreground">{page.description}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        </CommandList>
-        <div className="flex items-center gap-2 border-t border-border px-3 py-2 text-[0.65rem] uppercase tracking-[0.12em] text-muted-foreground">
-          <CornerDownLeft size={12} /> Open
-          <span className="ml-auto">Esc to close</span>
-        </div>
-      </CommandDialog>
+              <CommandGroup heading="Pages">
+                {pages.map((page) => (
+                  <CommandItem
+                    key={page.to}
+                    value={page.to}
+                    onSelect={run(() => navigate({ to: page.to }))}
+                  >
+                    <span className="flex-1 truncate">{page.label}</span>
+                    <span className="text-xs text-muted-foreground">{page.description}</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+            <div className="flex items-center gap-2 border-t border-border px-3 py-2 text-[0.65rem] uppercase tracking-[0.12em] text-muted-foreground">
+              <CornerDownLeft size={12} /> Open
+              <span className="ml-auto">Esc to close</span>
+            </div>
+          </Command>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

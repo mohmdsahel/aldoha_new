@@ -97,6 +97,28 @@ export const setInventoryAdjustment = createServerFn({ method: "POST" })
     return admin.adjustInventory(data);
   });
 
+export const uploadProductImage = createServerFn({ method: "POST" })
+  .validator((data: unknown) =>
+    z
+      .object({
+        sku: z.string().min(1).max(160),
+        mime: z.string().min(3).max(60),
+        base64: z.string().min(1),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => {
+    const admin = await import("./admin.server");
+    return admin.setProductImage(data);
+  });
+
+export const removeProductImage = createServerFn({ method: "POST" })
+  .validator((data: unknown) => z.object({ sku: z.string().min(1).max(160) }).parse(data))
+  .handler(async ({ data }) => {
+    const admin = await import("./admin.server");
+    return admin.clearProductImage(data);
+  });
+
 export const getAdminPayments = createServerFn({ method: "GET" }).handler(
   async (): Promise<{ payments: import("./orders.server").PaymentRow[]; pending: Order[] }> => {
     const auth = await import("./auth.server");

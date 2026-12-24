@@ -15,8 +15,8 @@
  *   FOCUS6_TIMEOUT_MS     per-request timeout, default 5000 (max 30000)
  *
  * When Focus6 is not configured the functions below return `null` and the site
- * falls back to its built-in catalogue (src/lib/shop-data.ts), so nothing
- * breaks. The service is never called from the browser.
+ * falls back to the supplier catalogue CSV (src/lib/catalogue.server.ts), so
+ * nothing breaks. The service is never called from the browser.
  */
 
 export type Focus6StockRecord = {

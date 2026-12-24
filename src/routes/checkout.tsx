@@ -290,7 +290,6 @@ function Checkout() {
         data: {
           items: items.map((item) => ({
             productId: item.id,
-            options: item.options,
             quantity: item.qty,
           })),
           customer: form,
@@ -490,11 +489,6 @@ function Checkout() {
                 />
                 <div className="flex-1 text-sm">
                   <p className="font-semibold text-navy">{item.name}</p>
-                  {Object.keys(item.options).length > 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      {Object.values(item.options).join(" · ")}
-                    </p>
-                  )}
                   <p className="text-xs text-muted-foreground">
                     {item.qty} × {formatPrice(item.unitPrice)}
                   </p>

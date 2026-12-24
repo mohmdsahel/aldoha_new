@@ -18,13 +18,11 @@ export type CartItem = {
   unitPrice: number;
   currency: string;
   qty: number;
-  options: Record<string, string>;
 };
 
 export type AddToCartInput = {
   product: Product;
   qty: number;
-  options: Record<string, string>;
 };
 
 type CartContextValue = {
@@ -40,14 +38,6 @@ type CartContextValue = {
 
 const CartContext = createContext<CartContextValue | null>(null);
 const STORAGE_KEY = "aldoha-cart-v1";
-
-const itemKey = (id: string, options: Record<string, string>) => {
-  const signature = Object.keys(options)
-    .sort()
-    .map((name) => `${name}:${options[name]}`)
-    .join("|");
-  return signature ? `${id}__${signature}` : id;
-};
 
 const readStored = (): CartItem[] => {
   if (typeof window === "undefined") return [];
@@ -81,8 +71,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [items]);
 
-  const addItem = useCallback(({ product, qty, options }: AddToCartInput) => {
-    const key = itemKey(product.id, options);
+  const addItem = useCallback(({ product, qty }: AddToCartInput) => {
+    const key = product.id;
     setItems((current) => {
       const existing = current.find((item) => item.key === key);
       if (existing) {
@@ -100,7 +90,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
           unitPrice: product.price,
           currency: product.currency,
           qty,
-          options,
         },
       ];
     });

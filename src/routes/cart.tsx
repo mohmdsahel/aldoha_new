@@ -85,13 +85,6 @@ function Cart() {
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <h3 className="text-xl font-semibold text-navy">{item.name}</h3>
-                      {Object.keys(item.options).length > 0 && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {Object.entries(item.options)
-                            .map(([name, value]) => `${name}: ${value}`)
-                            .join(" · ")}
-                        </p>
-                      )}
                     </div>
                     <button
                       type="button"

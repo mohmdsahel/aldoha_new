@@ -2,7 +2,6 @@ import type { Product } from "./shop-data";
 
 export type CheckoutItemInput = {
   productId: string;
-  options?: Record<string, string> | undefined;
   quantity: number;
 };
 
@@ -10,6 +9,7 @@ export type PricedLine = {
   productId: string;
   sku: string;
   name: string;
+  /** Retained on the stored order line; the catalogue has no product options. */
   options: Record<string, string>;
   unitAmount: number; // minor unit (fils)
   quantity: number;
@@ -42,42 +42,17 @@ export const buildCheckoutLines = (
       throw new CheckoutError("Invalid quantity.");
     }
 
-    const provided = item.options ?? {};
-    const knownNames = new Set(product.options.map((option) => option.name));
-    for (const key of Object.keys(provided)) {
-      if (!knownNames.has(key)) {
-        throw new CheckoutError(`Unknown option for ${product.name}.`);
-      }
-    }
-
-    const options: Record<string, string> = {};
-    for (const option of product.options) {
-      const value = Object.prototype.hasOwnProperty.call(provided, option.name)
-        ? provided[option.name]
-        : option.values[0];
-      if (value === undefined || !option.values.includes(value)) {
-        throw new CheckoutError(`Invalid ${option.name} for ${product.name}.`);
-      }
-      options[option.name] = value;
-    }
-
-    const signature = Object.keys(options)
-      .sort()
-      .map((name) => `${name}:${options[name]}`)
-      .join("|");
-    const key = signature ? `${product.id}__${signature}` : product.id;
-    const existing = merged.get(key);
-
+    const existing = merged.get(product.id);
     if (existing) {
       const combined = existing.quantity + quantity;
       if (combined > 99) throw new CheckoutError("Maximum quantity per item is 99.");
       existing.quantity = combined;
     } else {
-      merged.set(key, {
+      merged.set(product.id, {
         productId: product.id,
         sku: product.sku,
         name: product.name,
-        options,
+        options: {},
         unitAmount: Math.round(product.price * 100),
         quantity,
       });
