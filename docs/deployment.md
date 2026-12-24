@@ -75,17 +75,28 @@ the note below on why Vercel cannot host it.
    mkdir -p data backups
    ```
 
-2. Copy `.env.example` to `.env` and set at least `DOMAIN`, `ACME_EMAIL`,
-   `APP_ORIGIN`, the `STRIPE_*` values and `AGE_RECIPIENT`.
+2. Copy the product catalogue CSV into `data/`. It is git-ignored and excluded
+   from the image (`.dockerignore`), so a fresh clone does not contain it — and
+   the app reads it at runtime from `data/aldoha_products_with_descriptions.csv`.
+   Without it the shop shows no products:
 
-3. Start and follow the logs:
+   ```bash
+   scp data/aldoha_products_with_descriptions.csv user@host:/srv/aldoha-dxb/data/
+   ```
+
+3. Copy `.env.example` to `.env` and set at least `DOMAIN`, `ACME_EMAIL`,
+   `APP_ORIGIN`, `AGE_RECIPIENT` and, once you have them, the `STRIPE_*` values.
+   Until Stripe is configured, checkout stays disabled (the site keeps browsing
+   and accounts/orders still work).
+
+4. Start and follow the logs:
 
    ```bash
    docker compose up -d --build
    docker compose logs -f app
    ```
 
-4. Verify `https://<DOMAIN>/` returns 200 and that `http://` redirects to it.
+5. Verify `https://<DOMAIN>/` returns 200 and that `http://` redirects to it.
 
 The `app` container runs as root because `data/` is a host bind mount; to run it
 non-root, `chown 1000:1000 data backups` and add `user: "1000:1000"` to the `app`
